@@ -11,6 +11,7 @@ import (
 	"github.com/Trycatch-tv/tryckers-backend/src/internal/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 )
 
 func setupMiddlewareRouter() *gin.Engine {
@@ -102,5 +103,33 @@ func TestAuthMiddleware_ValidAccessToken(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+}
+
+func TestAuthMiddleware_RejectsTokenIssuedBeforePasswordChange(t *testing.T) {
+	userID := uuid.New()
+	accessToken, err := utils.CreateToken(userID.String(), enums.Member)
+	if err != nil {
+		t.Fatalf("failed to create access token: %v", err)
+	}
+
+	changedAfter := time.Now().Add(2 * time.Second)
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(AuthMiddleware(func(id uuid.UUID) (*time.Time, error) {
+		if id == userID {
+			return &changedAfter, nil
+		}
+		return nil, nil
+	}))
+	r.GET("/protected", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	req := httptest.NewRequest(http.MethodGet, "/protected", nil)
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for token issued before password change, got %d", rec.Code)
 	}
 }

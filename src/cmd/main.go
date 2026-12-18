@@ -67,6 +67,9 @@ func main() {
 	if err := migrations.EnsureUsernameCIUniqueIndex(db); err != nil {
 		log.Fatalf("Failed to ensure case-insensitive username unique index: %v", err)
 	}
+	if err := migrations.EnsurePasswordResetSchema(db); err != nil {
+		log.Fatalf("Failed to ensure password reset schema: %v", err)
+	}
 
 	// Initialize Gin with default middleware
 	r := gin.Default()

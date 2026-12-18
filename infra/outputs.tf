@@ -60,5 +60,20 @@ output "media_public_base_url" {
   description = "Public CloudFront base URL for S3 media delivery"
 }
 
+output "ses_domain_identity_arn" {
+  value       = aws_sesv2_email_identity.domain.arn
+  description = "Amazon SES domain identity ARN for trycatch.tv"
+}
+
+output "ses_mail_from_domain" {
+  value       = local.ses_mail_from_domain
+  description = "Custom MAIL FROM subdomain configured for Amazon SES"
+}
+
+output "ses_email_from" {
+  value       = var.email_from
+  description = "Authorized sender email address for Amazon SES"
+}
+
 
 
