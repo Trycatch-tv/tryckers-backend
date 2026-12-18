@@ -51,4 +51,22 @@ variable "backend_subdomain" {
   default     = "api.tryckers"
 }
 
+variable "email_from" {
+  description = "Verified sender address for transactional emails via Amazon SES"
+  type        = string
+  default     = "no-reply@trycatch.tv"
+}
+
+variable "ses_mail_from_subdomain" {
+  description = "Subdomain prefix for custom Amazon SES MAIL FROM (e.g. mail -> mail.trycatch.tv)"
+  type        = string
+  default     = "mail"
+}
+
+variable "password_reset_ttl_minutes" {
+  description = "TTL in minutes for password reset tokens"
+  type        = number
+  default     = 30
+}
+
 

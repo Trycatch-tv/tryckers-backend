@@ -192,6 +192,21 @@ func (h *UserHandler) RefreshToken(c *gin.Context) {
 		return
 	}
 
+	if h.Service != nil && h.Service.Repo != nil {
+		if claims, verifyErr := utils.VerifyToken(req.RefreshToken); verifyErr == nil {
+			if sub, ok := claims["sub"].(string); ok {
+				if uid, parseErr := uuid.Parse(sub); parseErr == nil {
+					if user, findErr := h.Service.Repo.FindByID(uid); findErr == nil && user.PasswordChangedAt != nil {
+						if iatFloat, okIat := claims["iat"].(float64); !okIat || int64(iatFloat) < user.PasswordChangedAt.Unix() {
+							c.JSON(http.StatusUnauthorized, gin.H{"error": "sesión invalidada por cambio de contraseña", "code": 401})
+							return
+						}
+					}
+				}
+			}
+		}
+	}
+
 	accessToken, refreshToken, err := utils.RefreshAccessToken(req.RefreshToken)
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error(), "code": 401})

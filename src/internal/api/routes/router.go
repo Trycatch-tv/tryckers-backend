@@ -3,6 +3,7 @@ package routes
 import (
 	"context"
 	"log"
+	"time"
 
 	"github.com/Trycatch-tv/tryckers-backend/src/internal/api/handlers"
 	"github.com/Trycatch-tv/tryckers-backend/src/internal/api/middlewares"
@@ -10,8 +11,10 @@ import (
 	"github.com/Trycatch-tv/tryckers-backend/src/internal/enums"
 	"github.com/Trycatch-tv/tryckers-backend/src/internal/repository"
 	"github.com/Trycatch-tv/tryckers-backend/src/internal/services"
+	"github.com/Trycatch-tv/tryckers-backend/src/internal/services/email"
 	"github.com/Trycatch-tv/tryckers-backend/src/internal/services/storage"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -22,9 +25,35 @@ func SetupV1(r *gin.Engine, db *gorm.DB) {
 		log.Fatalf("Failed to initialize storage service: %v", err)
 	}
 	log.Printf("Storage initialized: driver=%s bucket=%s mediaBaseURL=%s", cfg.StorageDriver, cfg.S3Bucket, cfg.MediaPublicBaseURL)
+
+	emailSender, err := email.NewEmailSenderFromConfig(context.Background(), cfg)
+	if err != nil {
+		log.Fatalf("Failed to initialize email service: %v", err)
+	}
+	log.Printf("Email service initialized: provider=%s from=%s", cfg.EmailProvider, cfg.EmailFrom)
+
 	userRepo := &repository.UserRepository{DB: db}
 	userService := &services.UserService{Repo: userRepo, Storage: storageService}
 	userHandler := &handlers.UserHandler{Service: userService}
+	passwordResetRepo := &repository.PasswordResetRepository{DB: db}
+	passwordResetService := &services.PasswordResetService{
+		Repo:         passwordResetRepo,
+		EmailSender:  emailSender,
+		AppPublicURL: cfg.AppPublicURL,
+		TTLMinutes:   cfg.PasswordResetTTLMinutes,
+	}
+	passwordResetHandler := &handlers.PasswordResetHandler{Service: passwordResetService}
+	forgotLimiter := middlewares.NewSlidingWindowRateLimiter(5, 15*time.Minute)
+	resetLimiter := middlewares.NewSlidingWindowRateLimiter(10, 15*time.Minute)
+
+	passwordChangeLookup := func(userID uuid.UUID) (*time.Time, error) {
+		user, findErr := userRepo.FindByID(userID)
+		if findErr != nil {
+			return nil, findErr
+		}
+		return user.PasswordChangedAt, nil
+	}
+
 	postRepo := &repository.PostRepository{DB: db}
 	postService := &services.PostService{Repo: postRepo, Storage: storageService}
 	postHandler := &handlers.PostHandler{Service: postService}
@@ -55,10 +84,12 @@ func SetupV1(r *gin.Engine, db *gorm.DB) {
 		api.POST("/register", userHandler.CreateUser)
 		api.POST("/login", userHandler.Login)
 		api.POST("/refresh-token", userHandler.RefreshToken)
+		api.POST("/auth/forgot-password", middlewares.RateLimitMiddleware(forgotLimiter), passwordResetHandler.ForgotPassword)
+		api.POST("/auth/reset-password", middlewares.RateLimitMiddleware(resetLimiter), passwordResetHandler.ResetPassword)
 
 		// Rutas protegidas (requieren autenticación)
 		protected := api.Group("/")
-		protected.Use(middlewares.AuthMiddleware())
+		protected.Use(middlewares.AuthMiddleware(passwordChangeLookup))
 		{
 			// Users
 			protected.GET("/users", middlewares.RoleMiddleware(enums.Admin, enums.Member), userHandler.GetAll)
