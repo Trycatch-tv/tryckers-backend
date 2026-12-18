@@ -87,6 +87,28 @@ if [ -z "${MEDIA_PUBLIC_BASE_URL:-}" ]; then
   export MEDIA_PUBLIC_BASE_URL
 fi
 
+# Fetch Email / SES configuration from SSM Parameter Store
+if [ -z "${EMAIL_PROVIDER:-}" ]; then
+  EMAIL_PROVIDER=$(aws ssm get-parameter --name "/tryckers/email/provider" --region "${AWS_REGION}" --query "Parameter.Value" --output text 2>/dev/null || echo "ses")
+  export EMAIL_PROVIDER
+fi
+
+if [ -z "${EMAIL_FROM:-}" ]; then
+  echo "Retrieving Email From address from SSM Parameter Store..."
+  EMAIL_FROM=$(aws ssm get-parameter --name "/tryckers/email/from" --region "${AWS_REGION}" --query "Parameter.Value" --output text 2>/dev/null || true)
+  export EMAIL_FROM
+fi
+
+if [ -z "${APP_PUBLIC_URL:-}" ]; then
+  APP_PUBLIC_URL=$(aws ssm get-parameter --name "/tryckers/email/app-public-url" --region "${AWS_REGION}" --query "Parameter.Value" --output text 2>/dev/null || echo "${FRONTEND_URL}")
+  export APP_PUBLIC_URL
+fi
+
+if [ -z "${PASSWORD_RESET_TTL_MINUTES:-}" ]; then
+  PASSWORD_RESET_TTL_MINUTES=$(aws ssm get-parameter --name "/tryckers/email/reset-ttl-minutes" --region "${AWS_REGION}" --query "Parameter.Value" --output text 2>/dev/null || echo "30")
+  export PASSWORD_RESET_TTL_MINUTES
+fi
+
 # Validate mandatory production variables
 if [ -z "${DATABASE_URL:-}" ]; then
   echo "ERROR: DATABASE_URL is not set and could not be retrieved from SSM parameter /tryckers/database/url"
@@ -100,6 +122,11 @@ fi
 
 if [ -z "${FRONTEND_URL:-}" ]; then
   echo "ERROR: FRONTEND_URL is not set and could not be retrieved from SSM parameter /tryckers/frontend/origin"
+  exit 1
+fi
+
+if [ "${EMAIL_PROVIDER}" = "ses" ] && [ -z "${EMAIL_FROM:-}" ]; then
+  echo "ERROR: EMAIL_FROM is required when EMAIL_PROVIDER=ses (SSM /tryckers/email/from)"
   exit 1
 fi
 
@@ -122,6 +149,10 @@ export STORAGE_DRIVER
 export AWS_REGION
 export S3_BUCKET
 export MEDIA_PUBLIC_BASE_URL
+export EMAIL_PROVIDER
+export EMAIL_FROM
+export APP_PUBLIC_URL
+export PASSWORD_RESET_TTL_MINUTES
 echo "Updating container with Docker Compose..."
 docker compose -f docker-compose.prod.yml up -d --no-deps api
 

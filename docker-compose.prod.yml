@@ -14,6 +14,10 @@ services:
       - AWS_REGION=${AWS_REGION:-us-west-2}
       - S3_BUCKET=${S3_BUCKET:?S3_BUCKET is required}
       - MEDIA_PUBLIC_BASE_URL=${MEDIA_PUBLIC_BASE_URL:?MEDIA_PUBLIC_BASE_URL is required}
+      - EMAIL_PROVIDER=${EMAIL_PROVIDER:-ses}
+      - EMAIL_FROM=${EMAIL_FROM:?EMAIL_FROM is required}
+      - APP_PUBLIC_URL=${APP_PUBLIC_URL:?APP_PUBLIC_URL is required}
+      - PASSWORD_RESET_TTL_MINUTES=${PASSWORD_RESET_TTL_MINUTES:-30}
     networks:
       - tryckers_network
 
